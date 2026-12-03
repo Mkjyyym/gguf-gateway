@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GGUF Gateway · OpenAI-compatible llama.cpp console</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>🦙</text></svg>">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">🦙</span>
+      <div>
+        <h1>GGUF Gateway</h1>
+        <p class="tagline">OpenAI-compatible llama.cpp gateway</p>
+      </div>
+    </div>
+    <div class="baseurl-box">
+      <span class="baseurl-label">Base URL</span>
+      <code id="base-url" class="baseurl">…</code>
+      <button class="btn btn-ghost btn-sm" data-copy-target="base-url" title="Copy Base URL">Copy</button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-tab="overview">Overview</button>
+    <button class="tab" data-tab="keys">API Keys</button>
+    <button class="tab" data-tab="models">Models</button>
+    <button class="tab" data-tab="playground">Playground</button>
+    <button class="tab" data-tab="snippets">API Snippets</button>
+  </nav>
+
+  <main>
+    <!-- ============ OVERVIEW ============ -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="cards">
+        <div class="card">
+          <h3>Service</h3>
+          <div class="kv" id="ov-service">loading…</div>
+        </div>
+        <div class="card">
+          <h3>Active model</h3>
+          <div class="kv" id="ov-model">loading…</div>
+        </div>
+        <div class="card">
+          <h3>Storage</h3>
+          <div class="kv" id="ov-storage">loading…</div>
+          <div class="progress slim"><div id="ov-storage-bar" class="bar"></div></div>
+          <p class="hint" id="ov-storage-hint"></p>
+        </div>
+        <div class="card">
+          <h3>Usage</h3>
+          <div class="kv" id="ov-usage">loading…</div>
+        </div>
+      </div>
+
+      <div class="card wide">
+        <div class="card-head">
+          <h3>Runtime settings</h3>
+          <span class="hint">Applied on the next model load (Unload → Activate)</span>
+        </div>
+        <form id="runtime-form" class="inline-form">
+          <label>n_ctx <input type="number" id="set-n-ctx" min="256" max="262144" step="256"></label>
+          <label>n_threads <input type="number" id="set-n-threads" min="0" max="256"></label>
+          <label>n_gpu_layers <input type="number" id="set-n-gpu" min="0" max="999"></label>
+          <label class="check"><input type="checkbox" id="set-autoswap"> auto-swap on request</label>
+          <button class="btn btn-primary btn-sm" type="submit">Save</button>
+        </form>
+      </div>
+
+      <div class="card wide">
+        <div class="card-head">
+          <h3>Recent requests</h3>
+          <button class="btn btn-ghost btn-sm" id="refresh-usage">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table id="usage-table">
+            <thead><tr><th>Time</th><th>Key</th><th>Model</th><th>Endpoint</th><th>Prompt</th><th>Completion</th><th>Total</th><th>ms</th><th>Status</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ API KEYS ============ -->
+    <section id="tab-keys" class="tab-panel">
+      <div class="card wide">
+        <div class="card-head">
+          <h3>Create API key</h3>
+          <span class="hint">Keys are hashed (SHA-256) — the full value is shown once at creation.</span>
+        </div>
+        <form id="key-form" class="inline-form">
+          <label>Name <input type="text" id="key-name" placeholder="e.g. mobile-app" maxlength="100"></label>
+          <button class="btn btn-primary" type="submit">Create key</button>
+        </form>
+      </div>
+
+      <div class="card wide">
+        <div class="card-head">
+          <h3>Keys</h3>
+          <button class="btn btn-ghost btn-sm" data-refresh="keys">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table id="keys-table">
+            <thead><tr><th>Name</th><th>Prefix</th><th>Status</th><th>Requests</th><th>Prompt tok</th><th>Completion tok</th><th>Total tok</th><th>Last used</th><th>Actions</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ MODELS ============ -->
+    <section id="tab-models" class="tab-panel">
+      <div class="card wide">
+        <div class="card-head">
+          <h3>Inspect a Hugging Face GGUF repo</h3>
+          <span class="hint">Lists every .gguf file with sizes and recommends a balanced quantization (Q4_K_M first).</span>
+        </div>
+        <form id="hf-inspect-form" class="inline-form">
+          <label>owner/repo or URL
+            <input type="text" id="hf-inspect-repo" placeholder="owner/model-name-GGUF">
+          </label>
+          <button class="btn btn-primary" type="submit">Inspect</button>
+        </form>
+        <div id="hf-inspect-result"></div>
+      </div>
+
+      <div class="card wide">
+        <div class="card-head">
+          <h3>Add model</h3>
+        </div>
+        <div class="add-model-grid">
+          <form class="add-model-form" id="add-hf-url">
+            <h4>Hugging Face file URL</h4>
+            <input type="text" name="url" placeholder="https://huggingface.co/owner/repo/resolve/main/model-q4_k_m.gguf">
+            <label class="check"><input type="checkbox" name="download" checked> download after adding</label>
+            <button class="btn btn-primary btn-sm" type="submit">Add</button>
+          </form>
+          <form class="add-model-form" id="add-direct-url">
+            <h4>Direct .gguf URL</h4>
+            <input type="text" name="url" placeholder="https://example.com/model.gguf">
+            <label class="check"><input type="checkbox" name="download" checked> download after adding</label>
+            <button class="btn btn-primary btn-sm" type="submit">Add</button>
+          </form>
+          <form class="add-model-form" id="add-local">
+            <h4>Local server path</h4>
+            <input type="text" name="path" placeholder="/models/model-q4_k_m.gguf">
+            <button class="btn btn-primary btn-sm" type="submit">Register</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="card wide">
+        <div class="card-head">
+          <h3>Registered models</h3>
+          <button class="btn btn-ghost btn-sm" data-refresh="models">Refresh</button>
+        </div>
+        <div id="models-list" class="models-list">loading…</div>
+      </div>
+    </section>
+
+    <!-- ============ PLAYGROUND ============ -->
+    <section id="tab-playground" class="tab-panel">
+      <div class="playground-layout">
+        <div class="card pg-settings">
+          <h3>Playground</h3>
+          <label>Model
+            <select id="pg-model"></select>
+          </label>
+          <label>API key
+            <select id="pg-key"></select>
+          </label>
+          <label>System prompt
+            <textarea id="pg-system" rows="2" placeholder="You are a helpful assistant."></textarea>
+          </label>
+          <label>Temperature <span id="pg-temp-val" class="val">0.7</span>
+            <input type="range" id="pg-temp" min="0" max="2" step="0.05" value="0.7">
+          </label>
+          <label>Max tokens <span id="pg-maxtok-val" class="val">512</span>
+            <input type="range" id="pg-maxtok" min="16" max="8192" step="16" value="512">
+          </label>
+          <label class="check"><input type="checkbox" id="pg-stream" checked> stream response</label>
+          <button class="btn btn-ghost btn-sm" id="pg-clear">Clear chat</button>
+          <p class="hint">Keys added to the playground are stored in this browser only (localStorage), never on the server.</p>
+        </div>
+        <div class="card pg-chat">
+          <div id="chat-log" class="chat-log">
+            <div class="chat-empty">Send a message to test your gateway.</div>
+          </div>
+          <form id="chat-form" class="chat-input">
+            <textarea id="chat-text" rows="1" placeholder="Message… (Enter to send, Shift+Enter for newline)"></textarea>
+            <button class="btn btn-primary" type="submit" id="chat-send">Send</button>
+            <button class="btn btn-danger hidden" type="button" id="chat-stop">Stop</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ SNIPPETS ============ -->
+    <section id="tab-snippets" class="tab-panel">
+      <div class="card wide">
+        <div class="card-head">
+          <h3>API snippets</h3>
+          <span class="hint">Uses your gateway Base URL and the selected key.</span>
+        </div>
+        <form id="snippet-form" class="inline-form">
+          <label>Model
+            <select id="sn-model"></select>
+          </label>
+          <label>API key
+            <select id="sn-key"></select>
+          </label>
+        </form>
+        <h4>cURL · chat (streaming)</h4>
+        <pre class="snippet"><code id="sn-curl-stream"></code><button class="btn btn-ghost btn-sm copy-snippet" data-copy-target="sn-curl-stream">Copy</button></pre>
+        <h4>cURL · chat</h4>
+        <pre class="snippet"><code id="sn-curl"></code><button class="btn btn-ghost btn-sm copy-snippet" data-copy-target="sn-curl">Copy</button></pre>
+        <h4>cURL · models</h4>
+        <pre class="snippet"><code id="sn-curl-models"></code><button class="btn btn-ghost btn-sm copy-snippet" data-copy-target="sn-curl-models">Copy</button></pre>
+        <h4>Python · OpenAI SDK</h4>
+        <pre class="snippet"><code id="sn-python"></code><button class="btn btn-ghost btn-sm copy-snippet" data-copy-target="sn-python">Copy</button></pre>
+        <h4>Python · streaming</h4>
+        <pre class="snippet"><code id="sn-python-stream"></code><button class="btn btn-ghost btn-sm copy-snippet" data-copy-target="sn-python-stream">Copy</button></pre>
+      </div>
+    </section>
+  </main>
+
+  <!-- new key modal -->
+  <div class="modal hidden" id="modal-key">
+    <div class="modal-box">
+      <h3>API key created</h3>
+      <p class="hint">Copy it now — this is the only time the full key is shown.</p>
+      <code class="fullkey" id="new-key-value"></code>
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="copy-new-key">Copy key</button>
+        <button class="btn" id="use-new-key">Use in Playground</button>
+        <button class="btn btn-ghost modal-close" data-modal="modal-key">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- confirm modal -->
+  <div class="modal hidden" id="modal-confirm">
+    <div class="modal-box">
+      <h3 id="confirm-title">Are you sure?</h3>
+      <p id="confirm-text"></p>
+      <div class="modal-actions">
+        <button class="btn btn-danger" id="confirm-yes">Delete</button>
+        <button class="btn btn-ghost modal-close" data-modal="modal-confirm">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- admin token modal -->
+  <div class="modal hidden" id="modal-admin">
+    <div class="modal-box">
+      <h3>Admin token required</h3>
+      <p class="hint">This gateway is protected with <code>ADMIN_TOKEN</code>. Enter it once; it is stored in this browser only.</p>
+      <input type="password" id="admin-token-input" placeholder="admin token">
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="admin-token-save">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <footer class="foot">
+    <span>GGUF Gateway · FastAPI + llama.cpp · SQLite persistence · built for Railway</span>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
