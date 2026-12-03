@@ -1,0 +1,22 @@
+# Secrets & local state
+.env
+data/
+models/
+*.gguf
+*.db
+*.sqlite*
+*.part
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Tooling / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
